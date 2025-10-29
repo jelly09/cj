@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Журнал клиентов — v4</title>
+
+<style>
+:root{
+  --bg:#fbf6f2; --card:#fffaf7; --accent:#c49a6c; --accent-dark:#b07f4f;
+  --muted:#8b7b72; --danger:#e05b4f; --glass: rgba(0,0,0,0.03);
+}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;background:var(--bg);color:#3c322e;margin:0;padding:12px;}
+h1{text-align:center;color:var(--accent-dark);margin:8px 0;font-size:20px;}
+#datetime{text-align:center;color:var(--muted);margin-bottom:10px;font-size:13px;}
+.tabs{display:flex;gap:8px;margin-bottom:10px;}
+.tab{flex:1;padding:8px 10px;text-align:center;border-radius:10px;cursor:pointer;background:var(--card);font-weight:700;font-size:14px;box-shadow:0 1px 2px var(--glass);}
+.tab.active{background:var(--accent);color:white;}
+form{background:var(--card);padding:10px;border-radius:12px;box-shadow:0 2px 6px var(--glass);margin-bottom:12px;}
+.row{display:flex;gap:8px;}
+.col{flex:1;}
+input,button{font-size:15px;}
+input[type="text"],input[type="date"],input[type="time"]{width:100%;padding:8px;margin:6px 0;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:white;}
+button{background:var(--accent);color:white;border:none;padding:10px;border-radius:10px;font-weight:700;cursor:pointer;}
+.client-list{display:grid;gap:10px;}
+.card{background:white;padding:10px;border-radius:12px;box-shadow:0 1px 4px var(--glass);display:flex;flex-direction:column;}
+.name{font-weight:800;font-size:16px;}
+.phone{color:var(--accent-dark);font-size:13px;margin-top:2px;}
+.insta{margin-top:6px;font-size:13px;color:var(--accent-dark);word-break:break-all;}
+.meta{text-align:right;font-size:12px;color:var(--muted);}
+.time-big{font-weight:800;font-size:18px;color:var(--accent-dark);}
+.actions{margin-top:8px;display:flex;gap:8px;}
+.actions button{padding:6px 8px;border-radius:8px;font-size:13px;}
+.actions .delete{background:var(--danger);}
+</style>
+</head>
+
+<body>
+<h1>Журнал клиентов</h1>
+<div id="datetime"></div>
+
+<div class="tabs">
+  <div class="tab active" id="tabToday">Сегодня</div>
+  <div class="tab" id="tabAll">Все клиенты</div>
+</div>
+
+<form id="clientForm">
+  <input type="text" id="name" placeholder="Имя клиента" required>
+
+  <label class="small">Телефон</label>
+  <div class="row">
+    <div style="flex:0.6">
+      <input type="text" id="countryCode" value="+49" placeholder="+код" inputmode="tel">
+    </div>
+    <div class="col">
+      <input type="text" id="phone" placeholder="Номер" inputmode="tel">
+    </div>
+  </div>
+
+  <label class="small">Дата</label>
+  <input type="date" id="nextDate">
+
+  <label class="small">Время</label>
+  <input type="time" id="nextTime">
+
+  <label class="small">Instagram</label>
+  <input type="text" id="insta">
+
+  <button type="submit">Добавить клиента</button>
+</form>
+
+<div class="client-list" id="clientList"></div>
+
+<script>
+let clients = JSON.parse(localStorage.getItem('clients_v4') || '[]');
+function save(){ localStorage.setItem('clients_v4', JSON.stringify(clients)); }
+
+setInterval(()=>{
+  const n=new Date();
+  document.getElementById('datetime').textContent=n.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+', '+n.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+},1000);
+
+function normInsta(v){return v?v.replace(/^@/,'').replace(/^https?:\/\/(www\.)?instagram\.com\//,'').split('/')[0]:"";}
+
+function render(){
+  const list=document.getElementById('clientList');
+  list.innerHTML='';
+  const today=new Date().toISOString().split('T')[0];
+  let show=clients.map((c,i)=>({...c,i}));
+  if(currentTab==='today'){
+    show=show.filter(c=>c.nextDateTime && c.nextDateTime.startsWith(today));
+    show.sort((a,b)=>new Date(a.nextDateTime)-new Date(b.nextDateTime));
+    document.getElementById('clientForm').style.display='none';
+  } else {
+    show.sort((a,b)=>a.name.localeCompare(b.name));
+    document.getElementById('clientForm').style.display='block';
+  }
+  if(!show.length){list.innerHTML='<div style="text-align:center;color:var(--muted);margin-top:20px;">Пусто</div>';return;}
+  show.forEach(c=>{
+    const tel=c.phoneFull||"";
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`
+      <div class="top">
+        <div class="left">
+          <div class="name">${c.name}</div>
+          ${tel?`<a class="phone" href="tel:${tel}">${tel}</a>`:''}
+          ${c.insta?`<a class="insta" href="https://instagram.com/${c.insta}" target="_blank">@${c.insta}</a>`:''}
+        </div>
+        <div class="meta">
+          ${c.nextDateTime?`<div class="time-big">${new Date(c.nextDateTime).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</div><div>${new Date(c.nextDateTime).toLocaleDateString('ru-RU')}</div>`:'<div>Без даты</div>'}
+        </div>
+      </div>
+      <div class="actions"><button class="delete">Удалить</button></div>`;
+    card.querySelector('.delete').onclick=()=>{if(confirm('Удалить?')){clients.splice(c.i,1);save();render();}};
+    list.appendChild(card);
+  });
+}
+
+let currentTab='today';
+document.getElementById('tabToday').onclick=()=>{currentTab='today';render();};
+document.getElementById('tabAll').onclick=()=>{currentTab='all';render();};
+
+document.getElementById('clientForm').onsubmit=e=>{
+  e.preventDefault();
+  const name=nameInput.value.trim();
+};
+
+document.getElementById('clientForm').onsubmit=e=>{
+  e.preventDefault();
+  const name=document.getElementById('name').value.trim();
+  const cc=document.getElementById('countryCode').value.trim() || '+49';
+  const ph=document.getElementById('phone').value.trim();
+  const insta=normInsta(document.getElementById('insta').value.trim());
+  const d=document.getElementById('nextDate').value;
+  const t=document.getElementById('nextTime').value;
+  let dt = (d && t) ? (d+'T'+t) : "";
+  const fullPhone = ph ? (cc+ph).replace(/\s+/g,'') : "";
+  clients.push({ name, phoneFull:fullPhone, insta, nextDateTime:dt });
+  save();
+  e.target.reset();
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
